@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrewNet — Login</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <h1>CrewNet</h1>
+      <p>Connect with your crew</p>
+    </div>
+    <h2>Welcome back 👋</h2>
+    <div class="error-msg" id="errorMsg"></div>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="email" placeholder="your@email.com">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="password" placeholder="Enter password">
+    </div>
+    <button class="btn btn-primary" id="loginBtn" onclick="handleLogin()">
+      Sign In
+    </button>
+    <div class="auth-switch">
+      Don't have an account? <a href="register.html">Sign up</a>
+    </div>
+    <hr class="divider">
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireGuest();
+
+async function handleLogin() {
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  const errorMsg = document.getElementById('errorMsg');
+  const btn = document.getElementById('loginBtn');
+
+  errorMsg.style.display = 'none';
+  if (!email || !password) {
+    errorMsg.textContent = 'Please fill in all fields.';
+    errorMsg.style.display = 'block';
+    return;
+  }
+
+  btn.textContent = 'Signing in...';
+  btn.disabled = true;
+
+  try {
+    const data = await apiFetch('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password })
+    });
+    setAuth(data.token, data.user);
+    showToast('Welcome back!', 'success');
+    setTimeout(() => {
+      window.location.href = data.user.role === 'admin' ? 'admin.html' : 'index.html';
+    }, 500);
+  } catch (err) {
+    errorMsg.textContent = err.message;
+    errorMsg.style.display = 'block';
+    btn.textContent = 'Sign In';
+    btn.disabled = false;
+  }
+}
+
+document.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleLogin(); });
+</script>
+</body>
+</html>

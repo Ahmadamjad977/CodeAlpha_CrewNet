@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrewNet — Admin Panel</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .tab-content{display:none;} .tab-content.active{display:block;}
+  .removed-row td{opacity:0.5;}
+  .search-admin{padding:8px 12px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:inherit;font-size:13px;outline:none;background:var(--bg-input);color:var(--text);width:220px;}
+  .search-admin:focus{border-color:var(--primary);}
+  select.search-admin option{background:var(--bg-elevated);}
+  .action-group{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+  .modal-input{width:100%;padding:10px 14px;background:var(--bg-input);border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:inherit;font-size:14px;color:var(--text);outline:none;box-sizing:border-box;transition:border-color .2s;}
+  .modal-input:focus{border-color:var(--primary);}
+  .modal-label{font-size:12px;font-weight:600;color:var(--text-muted);display:block;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;}
+  .modal-field{margin-bottom:14px;}
+</style>
+</head>
+<body>
+<div class="admin-wrapper">
+  <div class="admin-topbar">
+    <div class="admin-logo">🌐 CrewNet</div>
+    <h1>Admin Panel</h1>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span style="font-size:13px;color:var(--text-muted);" id="adminName"></span>
+      <button class="btn btn-ghost btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="admin-body">
+    <div class="admin-sidebar">
+      <div class="nav-item active" onclick="switchTab('dashboard',this)">📊 Dashboard</div>
+      <div class="nav-item" onclick="switchTab('users',this)">👥 Manage Users</div>
+      <div class="nav-item" onclick="switchTab('posts',this)">📝 Manage Posts</div>
+      <hr class="divider">
+      <a href="index.html" class="nav-item" style="color:var(--primary);">🏠 View App</a>
+    </div>
+
+    <div class="admin-main">
+
+      <!-- DASHBOARD -->
+      <div id="tab-dashboard" class="tab-content active">
+        <h2>Dashboard Overview</h2>
+        <div class="stats-grid" id="statsGrid"><div class="loader"><div class="spinner"></div></div></div>
+      </div>
+
+      <!-- USERS -->
+      <div id="tab-users" class="tab-content">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+          <h2 style="margin:0;">Manage Users</h2>
+          <input class="search-admin" id="userSearch" placeholder="Search users..." oninput="filterUsers()">
+        </div>
+        <div class="admin-table-card">
+          <table>
+            <thead><tr><th>User</th><th>Email</th><th>Bio</th><th>Joined</th><th>Posts</th><th>Followers</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="usersTableBody"><tr><td colspan="8" style="text-align:center;padding:30px;"><div class="spinner" style="margin:auto;"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- POSTS -->
+      <div id="tab-posts" class="tab-content">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+          <h2 style="margin:0;">Manage Posts</h2>
+          <div style="display:flex;gap:8px;">
+            <input class="search-admin" id="postSearch" placeholder="Search posts..." oninput="filterPosts()">
+            <select class="search-admin" id="postFilter" onchange="filterPosts()" style="width:140px;">
+              <option value="all">All Posts</option>
+              <option value="active">Active</option>
+              <option value="removed">Removed</option>
+            </select>
+          </div>
+        </div>
+        <div class="admin-table-card">
+          <table>
+            <thead><tr><th>Caption</th><th>Author</th><th>Media</th><th>Likes</th><th>Comments</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="postsTableBody"><tr><td colspan="8" style="text-align:center;padding:30px;"><div class="spinner" style="margin:auto;"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM MODAL -->
+<div class="modal-backdrop hidden" id="confirmModal">
+  <div class="modal" style="max-width:360px;">
+    <div class="modal-header"><h3 id="confirmTitle">Confirm</h3><button class="modal-close" onclick="closeModal('confirmModal')">✕</button></div>
+    <p id="confirmMsg" style="color:var(--text-muted);font-size:14px;margin-bottom:20px;"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal('confirmModal')">Cancel</button>
+      <button class="btn btn-danger" id="confirmBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT USER MODAL -->
+<div class="modal-backdrop hidden" id="editUserModal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header">
+      <h3>✏️ Edit User</h3>
+      <button class="modal-close" onclick="closeModal('editUserModal')">✕</button>
+    </div>
+    <input type="hidden" id="editUserId">
+    <div class="modal-field">
+      <label class="modal-label">Full Name</label>
+      <input type="text" id="editUserName" class="modal-input" placeholder="Full Name">
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">Username</label>
+      <input type="text" id="editUserUsername" class="modal-input" placeholder="username">
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">Email</label>
+      <input type="email" id="editUserEmail" class="modal-input" placeholder="email@example.com">
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">Bio</label>
+      <textarea id="editUserBio" class="modal-input" rows="3" placeholder="User bio..."></textarea>
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">Role</label>
+      <select id="editUserRole" class="modal-input">
+        <option value="user">User</option>
+        <option value="admin">Admin</option>
+      </select>
+    </div>
+    <div id="editUserError" style="color:var(--danger);font-size:13px;margin-bottom:10px;display:none;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+      <button class="btn btn-ghost" onclick="closeModal('editUserModal')">Cancel</button>
+      <button class="btn btn-primary" id="editUserSaveBtn" onclick="saveEditUser()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT POST MODAL -->
+<div class="modal-backdrop hidden" id="editPostModal">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-header">
+      <h3>✏️ Edit Post</h3>
+      <button class="modal-close" onclick="closeModal('editPostModal')">✕</button>
+    </div>
+    <input type="hidden" id="editPostId">
+    <div class="modal-field">
+      <label class="modal-label">Author</label>
+      <input type="text" id="editPostAuthor" class="modal-input" disabled style="opacity:0.6;cursor:not-allowed;">
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">Caption</label>
+      <textarea id="editPostCaption" class="modal-input" rows="4" placeholder="Post caption..."></textarea>
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">Media</label>
+      <div id="editPostMediaPreview" style="margin-top:6px;"></div>
+    </div>
+    <div class="modal-field">
+      <label class="modal-label">Status</label>
+      <select id="editPostStatus" class="modal-input">
+        <option value="active">✅ Active</option>
+        <option value="removed">🚫 Removed</option>
+      </select>
+    </div>
+    <div id="editPostError" style="color:var(--danger);font-size:13px;margin-bottom:10px;display:none;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+      <button class="btn btn-ghost" onclick="closeModal('editPostModal')">Cancel</button>
+      <button class="btn btn-primary" id="editPostSaveBtn" onclick="saveEditPost()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+if (!requireAuth()) throw 0;
+const currentUser = normalizeUser(getUser());
+if (currentUser.role !== 'admin') { window.location.href = 'index.html'; throw 0; }
+
+let allUsersData = [], allPostsData = [], pendingDelete = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('adminName').textContent = '👤 ' + currentUser.name;
+  loadDashboard(); loadUsers(); loadPosts();
+});
+
+function switchTab(tab, el) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.admin-sidebar .nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  el.classList.add('active');
+}
+
+// ── DASHBOARD ────────────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    const s = await apiFetch('/admin/stats');
+    document.getElementById('statsGrid').innerHTML = [
+      ['👥','rgba(108,99,255,0.15)',s.totalUsers,'Total Users'],
+      ['📝','rgba(0,229,160,0.15)',s.totalPosts,'Total Posts'],
+      ['🚫','rgba(255,82,82,0.15)',s.removedPosts,'Removed Posts'],
+      ['🔒','rgba(255,184,77,0.15)',s.blockedUsers,'Blocked Users'],
+      ['❤️','rgba(255,101,132,0.15)',s.totalLikes,'Total Likes'],
+      ['💬','rgba(59,130,246,0.15)',s.totalComments,'Total Comments'],
+    ].map(([icon,bg,val,label]) =>
+      '<div class="stat-card"><div class="stat-icon" style="background:'+bg+'">'+icon+'</div>'
+      +'<div class="stat-value">'+val+'</div><div class="stat-label">'+label+'</div></div>'
+    ).join('');
+  } catch (e) {
+    document.getElementById('statsGrid').innerHTML = '<p style="color:var(--danger);">'+e.message+'</p>';
+  }
+}
+
+// ── USERS ────────────────────────────────────────────────────
+async function loadUsers() {
+  try {
+    allUsersData = await apiFetch('/admin/users');
+    renderUsers(allUsersData);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+function renderUsers(users) {
+  if (!users.length) {
+    document.getElementById('usersTableBody').innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">No users found.</td></tr>';
+    return;
+  }
+  document.getElementById('usersTableBody').innerHTML = users.map(u => {
+    const uid = u.id;
+    return '<tr id="user-row-'+uid+'">'
+      +'<td><div class="user-cell">'+avatarHTML(u,'avatar-sm')
+      +'<div><div style="font-weight:600;">'+u.name+'</div>'
+      +'<div style="color:var(--text-muted);font-size:12px;">@'+u.username+'</div></div></div></td>'
+      +'<td style="font-size:13px;">'+u.email+'</td>'
+      +'<td style="font-size:12px;color:var(--text-muted);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+(u.bio||'—')+'</td>'
+      +'<td style="font-size:12px;">'+new Date(u.createdAt||u.created_at).toLocaleDateString()+'</td>'
+      +'<td>'+u.postsCount+'</td>'
+      +'<td>'+u.followersCount+'</td>'
+      +'<td>'+(u.isBlocked
+        ? '<span class="badge badge-danger">Blocked</span>'
+        : '<span class="badge badge-success">Active</span>')+'</td>'
+      +'<td><div class="action-group">'
+      +'<button class="btn btn-sm btn-outline" onclick="openEditUser(\''+uid+'\')" title="Edit User">✏️ Edit</button>'
+      +'<button class="btn btn-sm '+(u.isBlocked?'btn-outline':'btn-danger')+'" onclick="toggleBlock(\''+uid+'\')">'
+      +(u.isBlocked?'Unblock':'Block')+'</button>'
+      +'<button class="btn btn-sm btn-ghost" onclick="confirmDelete(\'user\',\''+uid+'\',\''+u.name.replace(/'/g,"\\'")+'\')" title="Delete">🗑️</button>'
+      +'</div></td></tr>';
+  }).join('');
+}
+
+function filterUsers() {
+  const q = document.getElementById('userSearch').value.toLowerCase();
+  renderUsers(allUsersData.filter(u =>
+    u.name.toLowerCase().includes(q) ||
+    u.username.toLowerCase().includes(q) ||
+    u.email.toLowerCase().includes(q)
+  ));
+}
+
+function openEditUser(userId) {
+  const u = allUsersData.find(x => x.id === userId);
+  if (!u) return;
+  document.getElementById('editUserId').value      = userId;
+  document.getElementById('editUserName').value     = u.name || '';
+  document.getElementById('editUserUsername').value = u.username || '';
+  document.getElementById('editUserEmail').value    = u.email || '';
+  document.getElementById('editUserBio').value      = u.bio || '';
+  document.getElementById('editUserRole').value     = u.role || 'user';
+  document.getElementById('editUserError').style.display = 'none';
+  document.getElementById('editUserModal').classList.remove('hidden');
+}
+
+async function saveEditUser() {
+  const id       = document.getElementById('editUserId').value;
+  const name     = document.getElementById('editUserName').value.trim();
+  const username = document.getElementById('editUserUsername').value.trim();
+  const email    = document.getElementById('editUserEmail').value.trim();
+  const bio      = document.getElementById('editUserBio').value.trim();
+  const role     = document.getElementById('editUserRole').value;
+  const errEl    = document.getElementById('editUserError');
+  const btn      = document.getElementById('editUserSaveBtn');
+
+  errEl.style.display = 'none';
+  if (!name || !username || !email) {
+    errEl.textContent = 'Name, username aur email zaruri hain.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  btn.textContent = 'Saving...'; btn.disabled = true;
+  try {
+    await apiFetch('/admin/users/' + id, {
+      method: 'PUT',
+      body: JSON.stringify({ name, username, email, bio, role })
+    });
+    showToast('User updated! ✅', 'success');
+    closeModal('editUserModal');
+    loadUsers();
+  } catch (e) {
+    errEl.textContent = e.message;
+    errEl.style.display = 'block';
+  } finally {
+    btn.textContent = 'Save Changes'; btn.disabled = false;
+  }
+}
+
+async function toggleBlock(userId) {
+  try {
+    const data = await apiFetch('/admin/users/'+userId+'/block', { method:'PUT' });
+    showToast(data.isBlocked ? 'User blocked.' : 'User unblocked.', data.isBlocked ? 'error' : 'success');
+    loadUsers();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+// ── POSTS ────────────────────────────────────────────────────
+async function loadPosts() {
+  try {
+    allPostsData = await apiFetch('/admin/posts');
+    renderPosts(allPostsData);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+function renderPosts(posts) {
+  if (!posts.length) {
+    document.getElementById('postsTableBody').innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">No posts found.</td></tr>';
+    return;
+  }
+  document.getElementById('postsTableBody').innerHTML = posts.map(p => {
+    const pid = p.id;
+    const isRemoved = p.isRemoved || p.is_removed;
+    const mediaUrl  = p.mediaUrl  || p.media_url;
+    const mediaType = p.mediaType || p.media_type;
+    const createdAt = p.createdAt || p.created_at;
+
+    const src = mediaUrl ? (mediaUrl.startsWith('http') ? mediaUrl : 'http://localhost:5000'+mediaUrl) : '';
+    const mediaCell = src
+      ? (mediaType === 'video'
+          ? '<span class="badge badge-primary">🎬 Video</span>'
+          : '<img class="post-thumbnail" src="'+src+'" alt="" onerror="this.style.display=\'none\'">')
+      : '<span style="color:var(--text-muted);font-size:12px;">Text only</span>';
+
+    return '<tr id="post-row-'+pid+'" class="'+(isRemoved?'removed-row':'')+'">'
+      +'<td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+(p.caption||'')+'">'
+      +(p.caption || '<em style="color:var(--text-muted);">No caption</em>')+'</td>'
+      +'<td><div class="user-cell">'
+      +'<div style="width:28px;height:28px;border-radius:50%;background:var(--primary-glow);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--primary);">'
+      +(p.name||'?')[0].toUpperCase()+'</div>'
+      +'<span style="font-weight:500;font-size:13px;">@'+(p.username||'—')+'</span></div></td>'
+      +'<td>'+mediaCell+'</td>'
+      +'<td>❤️ '+(p.likesCount||p.likes_count||0)+'</td>'
+      +'<td>💬 '+(p.commentsCount||p.comments_count||0)+'</td>'
+      +'<td style="font-size:12px;color:var(--text-muted);">'+timeAgo(createdAt)+'</td>'
+      +'<td>'+(isRemoved
+        ? '<span class="badge badge-danger">🚫 Removed</span>'
+        : '<span class="badge badge-success">✅ Active</span>')+'</td>'
+      +'<td><div class="action-group">'
+      +'<button class="btn btn-sm btn-outline" onclick="openEditPost(\''+pid+'\')" title="Edit Post">✏️ Edit</button>'
+      +(isRemoved
+        ? '<button class="btn btn-sm btn-outline" onclick="restorePost(\''+pid+'\')">Restore</button>'
+        : '<button class="btn btn-sm btn-danger" onclick="removePost(\''+pid+'\')">Remove</button>')
+      +'<button class="btn btn-sm btn-ghost" onclick="confirmDelete(\'post\',\''+pid+'\',\'this post\')" title="Delete">🗑️</button>'
+      +'</div></td></tr>';
+  }).join('');
+}
+
+function filterPosts() {
+  const q = document.getElementById('postSearch').value.toLowerCase();
+  const f = document.getElementById('postFilter').value;
+  let filtered = allPostsData;
+  if (f === 'active')  filtered = filtered.filter(p => !(p.isRemoved||p.is_removed));
+  if (f === 'removed') filtered = filtered.filter(p =>  (p.isRemoved||p.is_removed));
+  if (q) filtered = filtered.filter(p =>
+    (p.caption||'').toLowerCase().includes(q) ||
+    (p.username||'').toLowerCase().includes(q)
+  );
+  renderPosts(filtered);
+}
+
+function openEditPost(postId) {
+  const p = allPostsData.find(x => x.id === postId);
+  if (!p) return;
+
+  const isRemoved = p.isRemoved || p.is_removed;
+  const mediaUrl  = p.mediaUrl  || p.media_url;
+  const mediaType = p.mediaType || p.media_type;
+
+  document.getElementById('editPostId').value       = postId;
+  document.getElementById('editPostAuthor').value   = (p.name || '') + ' (@' + (p.username || '') + ')';
+  document.getElementById('editPostCaption').value  = p.caption || '';
+  document.getElementById('editPostStatus').value   = isRemoved ? 'removed' : 'active';
+  document.getElementById('editPostError').style.display = 'none';
+
+  // Media preview
+  const previewEl = document.getElementById('editPostMediaPreview');
+  if (mediaUrl) {
+    const src = mediaUrl.startsWith('http') ? mediaUrl : 'http://localhost:5000' + mediaUrl;
+    previewEl.innerHTML = mediaType === 'video'
+      ? '<video src="'+src+'" controls style="max-height:160px;width:100%;border-radius:8px;border:1px solid var(--border);"></video>'
+      : '<img src="'+src+'" style="max-height:160px;width:100%;object-fit:cover;border-radius:8px;border:1px solid var(--border);" onerror="this.style.display=\'none\'">';
+  } else {
+    previewEl.innerHTML = '<span style="color:var(--text-muted);font-size:13px;">No media</span>';
+  }
+
+  document.getElementById('editPostModal').classList.remove('hidden');
+}
+
+async function saveEditPost() {
+  const id      = document.getElementById('editPostId').value;
+  const caption = document.getElementById('editPostCaption').value.trim();
+  const status  = document.getElementById('editPostStatus').value;
+  const errEl   = document.getElementById('editPostError');
+  const btn     = document.getElementById('editPostSaveBtn');
+
+  errEl.style.display = 'none';
+  btn.textContent = 'Saving...'; btn.disabled = true;
+
+  try {
+    // Update caption
+    await apiFetch('/admin/posts/' + id, {
+      method: 'PUT',
+      body: JSON.stringify({ caption })
+    });
+    // Update status
+    if (status === 'removed') {
+      await apiFetch('/admin/posts/' + id + '/remove', { method: 'PUT' });
+    } else {
+      await apiFetch('/admin/posts/' + id + '/restore', { method: 'PUT' });
+    }
+    showToast('Post updated! ✅', 'success');
+    closeModal('editPostModal');
+    loadPosts();
+    loadDashboard();
+  } catch (e) {
+    errEl.textContent = e.message;
+    errEl.style.display = 'block';
+  } finally {
+    btn.textContent = 'Save Changes'; btn.disabled = false;
+  }
+}
+
+async function removePost(postId) {
+  try {
+    await apiFetch('/admin/posts/'+postId+'/remove', { method:'PUT' });
+    showToast('Post removed.', 'success');
+    loadPosts(); loadDashboard();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function restorePost(postId) {
+  try {
+    await apiFetch('/admin/posts/'+postId+'/restore', { method:'PUT' });
+    showToast('Post restored.', 'success');
+    loadPosts(); loadDashboard();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+// ── CONFIRM DELETE ───────────────────────────────────────────
+function confirmDelete(type, id, name) {
+  pendingDelete = { type, id };
+  document.getElementById('confirmTitle').textContent = 'Delete ' + (type==='user' ? 'User' : 'Post');
+  document.getElementById('confirmMsg').textContent   = 'Permanently delete "'+name+'"? This cannot be undone.';
+  document.getElementById('confirmBtn').onclick       = executePendingDelete;
+  document.getElementById('confirmModal').classList.remove('hidden');
+}
+
+async function executePendingDelete() {
+  if (!pendingDelete) return;
+  try {
+    const { type, id } = pendingDelete;
+    await apiFetch('/admin/'+(type==='user'?'users':'posts')+'/'+id, { method:'DELETE' });
+    showToast((type==='user'?'User':'Post')+' deleted permanently.', 'success');
+    closeModal('confirmModal');
+    type === 'user' ? loadUsers() : loadPosts();
+    loadDashboard();
+  } catch (e) { showToast(e.message, 'error'); }
+  pendingDelete = null;
+}
+
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+document.addEventListener('click', e => {
+  if (e.target.classList.contains('modal-backdrop')) e.target.classList.add('hidden');
+});
+function logout() { clearAuth(); window.location.href = 'login.html'; }
+</script>
+</body>
+</html>

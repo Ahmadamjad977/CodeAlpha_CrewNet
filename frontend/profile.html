@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrewNet — Profile</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo"><h1>CrewNet</h1><span>Social Platform</span></div>
+    <nav class="sidebar-nav">
+      <a class="nav-item" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>Home</a>
+      <a class="nav-item" href="explore.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Explore</a>
+      <a class="nav-item" href="notifications.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>Notifications</a>
+      <a class="nav-item" href="saved.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>Saved</a>
+      <a class="nav-item active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Profile</a>
+    </nav>
+    <div class="sidebar-user" id="sidebarUser"></div>
+  </aside>
+  <main class="main-content">
+    <div class="feed-wrapper">
+      <div id="profileContent"><div class="loader"><div class="spinner"></div></div></div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-backdrop hidden" id="editModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Edit Profile</h3><button class="modal-close" onclick="closeModal('editModal')">✕</button></div>
+    <div style="text-align:center;margin-bottom:16px;">
+      <div id="editAvatar" style="display:inline-block;cursor:pointer;" onclick="document.getElementById('avatarInput').click()"></div>
+      <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">Click to change photo</p>
+      <input type="file" id="avatarInput" accept="image/*" hidden onchange="previewAvatar(event)">
+    </div>
+    <div class="form-group"><label>Full Name</label><input type="text" id="editName"></div>
+    <div class="form-group"><label>Bio</label><textarea id="editBio" rows="3"></textarea></div>
+    <button class="btn btn-primary" onclick="saveProfile()">Save Changes</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="followModal">
+  <div class="modal">
+    <div class="modal-header"><h3 id="followModalTitle">Followers</h3><button class="modal-close" onclick="closeModal('followModal')">✕</button></div>
+    <div id="followList"></div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+if (!requireAuth()) throw 0;
+const currentUser = normalizeUser(getUser());
+const params = new URLSearchParams(window.location.search);
+const username = params.get('user') || currentUser.username;
+let profileData = null, newAvatarFile = null;
+
+document.addEventListener('DOMContentLoaded', () => { initSidebar(); loadProfile(); });
+
+function initSidebar() {
+  document.getElementById('sidebarUser').innerHTML = `
+    ${avatarHTML(currentUser)}
+    <div class="user-info"><div class="name">${currentUser.name}</div><div class="handle">@${currentUser.username}</div></div>
+    <span class="logout-btn" onclick="logout()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16,17 21,12 16,7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>`;
+}
+
+async function loadProfile() {
+  try {
+    const raw = await apiFetch('/users/profile/' + username);
+    profileData = normalizeUser(raw);
+    const rawPosts = await apiFetch('/posts/user/' + (profileData._id || profileData.id));
+    const posts = rawPosts.map(normalizePost);
+    renderProfile(profileData, posts);
+  } catch (err) {
+    document.getElementById('profileContent').innerHTML = '<div class="empty-state"><h3>User not found</h3><p>' + err.message + '</p></div>';
+  }
+}
+
+function renderProfile(user, posts) {
+  const isOwn = String(user._id||user.id) === String(currentUser._id||currentUser.id);
+  document.getElementById('profileContent').innerHTML = `
+    <div class="profile-header">
+      <div class="profile-top">
+        ${avatarHTML(user,'avatar-xl')}
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <h2 style="font-size:22px;font-weight:800;">${user.name}</h2>
+            ${isOwn
+              ? '<button class="btn btn-outline btn-sm" onclick="openEditModal()">Edit Profile</button>'
+              : '<button class="btn ' + (user.isFollowing?'btn-outline':'btn-primary') + ' btn-sm" id="followBtn" onclick="toggleFollow(\'' + (user._id||user.id) + '\')">' + (user.isFollowing?'Following':'Follow') + '</button>'}
+          </div>
+          <p style="color:var(--text-muted);font-size:14px;margin:4px 0;">@${user.username}</p>
+          ${user.bio ? '<p style="font-size:14px;margin-top:8px;">' + user.bio + '</p>' : ''}
+          <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">Joined ${new Date(user.createdAt).toLocaleDateString()}</p>
+        </div>
+      </div>
+      <div class="profile-stats">
+        <div class="stat"><div class="num">${posts.length}</div><div class="label">Posts</div></div>
+        <div class="stat" onclick="openFollowModal('followers','${user._id||user.id}')"><div class="num">${user.followers?.length||0}</div><div class="label">Followers</div></div>
+        <div class="stat" onclick="openFollowModal('following','${user._id||user.id}')"><div class="num">${user.following?.length||0}</div><div class="label">Following</div></div>
+      </div>
+    </div>
+    ${posts.length === 0
+      ? '<div class="card"><div class="empty-state"><h3>No posts yet</h3><p>' + (isOwn?'Share your first post!':'This user has no posts.') + '</p></div></div>'
+      : '<div class="profile-grid">' + posts.map(p => {
+          const src = p.mediaUrl ? (p.mediaUrl.startsWith('http') ? p.mediaUrl : 'http://localhost:5000'+p.mediaUrl) : '';
+          return '<div class="grid-post">'
+            + (p.mediaType==='video' && src ? '<video src="'+src+'" preload="metadata"></video>'
+              : src ? '<img src="'+src+'" alt="post" loading="lazy">'
+              : '<div style="background:var(--bg-elevated);width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:10px;font-size:12px;color:var(--text-muted);">'+(p.caption||'').slice(0,40)+'</div>')
+            + '<div class="grid-post-overlay"><span>❤️ '+(p.likes?.length||0)+'</span><span>💬 '+(p.comments?.length||0)+'</span></div></div>';
+        }).join('') + '</div>'}`;
+}
+
+async function toggleFollow(userId) {
+  try {
+    const data = await apiFetch('/users/'+userId+'/follow', { method:'POST' });
+    const btn = document.getElementById('followBtn');
+    btn.textContent = data.following ? 'Following' : 'Follow';
+    btn.className = 'btn ' + (data.following?'btn-outline':'btn-primary') + ' btn-sm';
+    showToast(data.following ? 'Following!' : 'Unfollowed', 'success');
+  } catch (e) { showToast(e.message,'error'); }
+}
+
+function openEditModal() {
+  document.getElementById('editName').value = profileData.name;
+  document.getElementById('editBio').value = profileData.bio || '';
+  document.getElementById('editAvatar').innerHTML = avatarHTML(profileData,'avatar-xl');
+  document.getElementById('editModal').classList.remove('hidden');
+}
+function previewAvatar(e) {
+  newAvatarFile = e.target.files[0];
+  if (newAvatarFile) document.getElementById('editAvatar').innerHTML = '<img class="avatar avatar-xl" src="'+URL.createObjectURL(newAvatarFile)+'">';
+}
+async function saveProfile() {
+  const fd = new FormData();
+  fd.append('name', document.getElementById('editName').value);
+  fd.append('bio', document.getElementById('editBio').value);
+  if (newAvatarFile) fd.append('avatar', newAvatarFile);
+  try {
+    const data = await apiFetch('/users/profile/update', { method:'PUT', body:fd, headers:{} });
+    setAuth(getToken(), { ...currentUser, ...data.user });
+    showToast('Profile updated!','success');
+    closeModal('editModal'); loadProfile();
+  } catch (e) { showToast(e.message,'error'); }
+}
+async function openFollowModal(type, userId) {
+  document.getElementById('followModalTitle').textContent = type==='followers'?'Followers':'Following';
+  document.getElementById('followList').innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  document.getElementById('followModal').classList.remove('hidden');
+  try {
+    const users = await apiFetch('/users/'+userId+'/'+type);
+    document.getElementById('followList').innerHTML = users.length===0
+      ? '<p style="text-align:center;color:var(--text-muted);padding:20px;">No '+type+' yet.</p>'
+      : users.map(u => '<div class="suggest-user" style="padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer;" onclick="window.location.href=\'profile.html?user='+u.username+'\'">'
+          + avatarHTML(u) + '<div class="info"><div class="name">'+u.name+'</div><div class="handle">@'+u.username+'</div></div></div>').join('');
+  } catch {}
+}
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+document.addEventListener('click', e => { if(e.target.classList.contains('modal-backdrop')) e.target.classList.add('hidden'); });
+function logout() { clearAuth(); window.location.href = 'login.html'; }
+</script>
+</body>
+</html>
